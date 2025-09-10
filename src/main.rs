@@ -107,7 +107,7 @@ pub struct App {
     wheel_rotations_left: usize,
     // No of frames to wait before moving fake selected
     delay_frames: usize,
-    internal_conter: usize,
+    internal_counter: usize,
     is_selecting: bool,
 }
 
@@ -119,7 +119,7 @@ impl App {
             people_called: 0,
             wheel_rotations_left: 0,
             delay_frames: 0,
-            internal_conter: 0,
+            internal_counter: 0,
             is_selecting: false,
         }
     }
@@ -130,12 +130,11 @@ impl App {
             terminal.draw(|frame| self.draw(frame))?;
             self.handle_events()?;
             if self.is_selecting {
-                // eprintln!("Is selecting, state is {self:?}");
-                self.internal_conter += 1;
+                self.internal_counter += 1;
                 let mut current_idx = self.find_current_selected();
                 if self.wheel_rotations_left > 0 {
-                    if self.internal_conter > self.delay_frames {
-                        self.internal_conter = 0;
+                    if self.internal_counter > self.delay_frames {
+                        self.internal_counter = 0;
                         let mut rng = rand::rng();
                         if self.wheel_rotations_left < rng.random_range(0..5) {
                             self.delay_frames += rng.random_range(0..3);
@@ -156,8 +155,8 @@ impl App {
                         self.people[current_idx].selected = SelectionStatus::FakeSelected;
                     }
                 } else {
-                    if self.internal_conter > self.delay_frames {
-                        self.internal_conter = 0;
+                    if self.internal_counter > self.delay_frames {
+                        self.internal_counter = 0;
                         self.people[current_idx].selected = SelectionStatus::Selected;
                         self.is_selecting = false;
                     }
@@ -174,17 +173,14 @@ impl App {
     fn handle_events(&mut self) -> anyhow::Result<()> {
         let status = poll(Duration::from_millis(30))?;
         if !status {
-            // eprintln!("Polling stopped");
             return Result::Ok(());
         }
-        // eprintln!("Before non blocking read");
         match event::read()? {
             Event::Key(key_event) if key_event.kind == KeyEventKind::Press => {
                 self.handle_key_event(key_event)?
             }
             _ => {}
         };
-        // eprintln!("After read call");
         Result::Ok(())
     }
 
@@ -205,7 +201,6 @@ impl App {
         // Called when the wheel needs to spin
 
         // Select a person
-        // eprintln!("Starting spinning!");
         self.is_selecting = true;
         let mut rng = rand::rng();
         let idx = rand::seq::index::sample_weighted(
@@ -225,17 +220,10 @@ impl App {
         self.wheel_rotations_left = final_size;
 
         self.delay_frames = 1;
-        // eprintln!("Finished spinning, state = {self:?}");
         Result::Ok(())
     }
 
     fn find_current_selected(&self) -> usize {
-        let test = self
-            .people
-            .iter()
-            .position(|x| x.selected != SelectionStatus::Unselected)
-            .unwrap_or(0);
-        // eprintln!("current is {test}");
         self.people
             .iter()
             .position(|x| x.selected != SelectionStatus::Unselected)
