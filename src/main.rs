@@ -138,11 +138,9 @@ impl App {
                         let mut rng = rand::rng();
                         if self.wheel_rotations_left < rng.random_range(0..5) {
                             self.delay_frames += rng.random_range(0..3);
-                        }
-                        else if self.wheel_rotations_left < rng.random_range(0..20){
+                        } else if self.wheel_rotations_left < rng.random_range(0..20) {
                             if rng.random_bool(0.5) {
-
-                            self.delay_frames += 1;
+                                self.delay_frames += 1;
                             }
                         }
                         self.people[current_idx].selected = SelectionStatus::Unselected;
@@ -237,7 +235,7 @@ fn get_weight(person: Person, times: i32) -> f64 {
         weight /= 0.5;
         if person
             .last_called_idx
-            .is_some_and(|x| x + 5 > times.try_into().unwrap())
+            .is_some_and(|x| x + 5 < times.try_into().unwrap())
         {
             weight = 0.0;
         }
@@ -272,7 +270,7 @@ impl Widget for &App {
             .people
             .iter()
             .enumerate()
-            .map(|(i, person)| ListItem::from(person))
+            .map(|(_i, person)| ListItem::from(person))
             .collect();
 
         let list = List::new(items)
