@@ -137,7 +137,15 @@ impl App {
                     if self.internal_conter > self.delay_frames {
                         self.internal_conter = 0;
                         let mut rng = rand::rng();
-                        self.delay_frames += rng.random_range(0..=3);
+                        if self.wheel_rotations_left < rng.random_range(0..5) {
+                            self.delay_frames += rng.random_range(0..3);
+                        }
+                        else if self.wheel_rotations_left < rng.random_range(0..20){
+                            if rng.random_bool(0.5) {
+
+                            self.delay_frames += 1;
+                            }
+                        }
                         self.people[current_idx].selected = SelectionStatus::Unselected;
                         current_idx += 1;
                         self.wheel_rotations_left -= 1;
@@ -211,7 +219,7 @@ impl App {
         // Update wheel position
         self.people[idx].last_called_idx = Option::Some(idx);
 
-        let loops = rng.random_range(2..=2);
+        let loops = rng.random_range(2..=5);
         let finish = self.find_current_selected() + self.people.len() - idx;
         let final_size = (loops * self.people.len()) - finish;
         self.wheel_rotations_left = final_size;
