@@ -46,7 +46,7 @@ fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     let people = get_people_list(&args.valid_names)?;
     let mut terminal = ratatui::init();
-    let app_result = App::new(people).run(&mut terminal);
+    let app_result = App::new(people, args.valid_names).run(&mut terminal);
     ratatui::restore();
     Ok(app_result?)
 }
@@ -66,8 +66,8 @@ pub struct Person {
     selected: SelectionStatus,
 }
 
-fn get_people_list(fileath: &Path) -> anyhow::Result<Vec<Person>> {
-    let mut f = File::open(fileath)?;
+fn get_people_list(file_path: &Path) -> anyhow::Result<Vec<Person>> {
+    let mut f = File::open(file_path)?;
     let mut buf = String::new();
     f.read_to_string(&mut buf)?;
     // No buf reader, because we want to read directly from disk, so that the
@@ -99,9 +99,19 @@ fn get_people_list(fileath: &Path) -> anyhow::Result<Vec<Person>> {
     return Result::Ok(people);
 }
 
+fn update_people_list(file_path: &Path, people: Vec<Person>) -> anyhow::Result<Vec<Person>> {
+    let mut new_people_list = get_people_list(file_path)?;
+    for person in &mut new_people_list {
+        // person
+    }
+
+    Result::Ok(new_people_list)
+}
+
 #[derive(Debug)]
 pub struct App {
     people: Vec<Person>,
+    people_list_loc: PathBuf,
     people_called: i32,
     exit: bool,
     wheel_rotations_left: usize,
@@ -112,9 +122,10 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(people: Vec<Person>) -> App {
+    pub fn new(people: Vec<Person>, people_list_loc: PathBuf) -> App {
         App {
             people: people,
+            people_list_loc: people_list_loc,
             exit: false,
             people_called: 0,
             wheel_rotations_left: 0,
@@ -199,6 +210,8 @@ impl App {
         // Called when the wheel needs to spin
 
         // Select a person
+        let new_list = update_people_list(&self.people_list_loc, self.people.clone())?;
+        self.people = new_list;
         self.is_selecting = true;
         let mut rng = rand::rng();
         let idx = rand::seq::index::sample_weighted(
@@ -232,10 +245,10 @@ impl App {
 fn get_weight(person: Person, times: i32) -> f64 {
     let mut weight = 1.0;
     if person.last_called_idx.is_some() {
-        weight /= 0.5;
+        weight /= 2.0;
         if person
             .last_called_idx
-            .is_some_and(|x| x + 5 < times.try_into().unwrap())
+            .is_some_and(|x| x + 5 > times.try_into().unwrap())
         {
             weight = 0.0;
         }
@@ -295,5 +308,32 @@ impl From<&Person> for ListItem<'_> {
         };
 
         ListItem::new(line)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Note this useful idiom: importing names from outer (for mod tests) scope.
+    use super::*;
+
+    fn is_near(n1: f64, n2: f64) -> bool {
+        let tolerance = 0.01;
+        return ((n1 + tolerance) > n2) && ((n1 - tolerance) < n2);
+    }
+
+    #[test]
+    fn test_get_weigh() {
+        let test_person = Person {name: "Test".to_string(), is_bad: false, last_called_idx: Option::None, selected: SelectionStatus::Unselected};
+        let test_person_called = Person {name: "Test".to_string(), is_bad: false, last_called_idx: Option::Some(1), selected: SelectionStatus::Unselected};
+        let test_person_called_recently = Person {name: "Test".to_string(), is_bad: false, last_called_idx: Option::Some(100), selected: SelectionStatus::Unselected};
+        let test_person_bad = Person {name: "Test".to_string(), is_bad: true, last_called_idx: Option::None, selected: SelectionStatus::Unselected};
+        let test_person_called_bad = Person {name: "Test".to_string(), is_bad: true, last_called_idx: Option::Some(1), selected: SelectionStatus::Unselected};
+        let test_person_called_recently_bad = Person {name: "Test".to_string(), is_bad: true, last_called_idx: Option::Some(100), selected: SelectionStatus::Unselected};
+        assert!(is_near(get_weight(test_person, 100), 1.0));
+        assert!(is_near(get_weight(test_person_called, 100), 0.5));
+        assert!(is_near(get_weight(test_person_called_recently, 100), 0.0));
+        assert!(is_near(get_weight(test_person_bad, 100), 3.0));
+        assert!(is_near(get_weight(test_person_called_bad, 100), 1.5));
+        assert!(is_near(get_weight(test_person_called_recently_bad, 100), 0.0));
     }
 }
