@@ -103,6 +103,12 @@ fn update_people_list(file_path: &Path, people: Vec<Person>) -> anyhow::Result<V
     let mut new_people_list = get_people_list(file_path)?;
     for person in &mut new_people_list {
         // person
+        let old_found = people.iter().find(|list_person| person.name == list_person.name);
+        if old_found.is_some() {
+            person.last_called_idx = old_found.unwrap().last_called_idx;
+            person.selected = old_found.unwrap().selected.clone();
+        } 
+        
     }
 
     Result::Ok(new_people_list)
@@ -147,8 +153,8 @@ impl App {
                     if self.internal_counter > self.delay_frames {
                         self.internal_counter = 0;
                         let mut rng = rand::rng();
-                        if self.wheel_rotations_left < rng.random_range(0..5) {
-                            self.delay_frames += rng.random_range(0..3);
+                        if self.wheel_rotations_left < rng.random_range(0..3) {
+                            self.delay_frames += rng.random_range(0..2);
                         } else if self.wheel_rotations_left < rng.random_range(0..20) {
                             if rng.random_bool(0.5) {
                                 self.delay_frames += 1;
@@ -217,7 +223,7 @@ impl App {
         let idx = rand::seq::index::sample_weighted(
             &mut rng,
             self.people.len(),
-            |idx| get_weight(self.people[idx].clone(), self.people_called),
+            |idx| get_weight(&self.people[idx], self.people_called),
             1,
         )?
         .into_vec()[0];
@@ -225,7 +231,7 @@ impl App {
         // Update wheel position
         self.people[idx].last_called_idx = Option::Some(idx);
 
-        let loops = rng.random_range(2..=5);
+        let loops = rng.random_range(2..=4);
         let finish = self.find_current_selected() + self.people.len() - idx;
         let final_size = (loops * self.people.len()) - finish;
         self.wheel_rotations_left = final_size;
@@ -242,7 +248,7 @@ impl App {
     }
 }
 
-fn get_weight(person: Person, times: i32) -> f64 {
+fn get_weight(person: &Person, times: i32) -> f64 {
     let mut weight = 1.0;
     if person.last_called_idx.is_some() {
         weight /= 2.0;
@@ -323,17 +329,55 @@ mod tests {
 
     #[test]
     fn test_get_weigh() {
-        let test_person = Person {name: "Test".to_string(), is_bad: false, last_called_idx: Option::None, selected: SelectionStatus::Unselected};
-        let test_person_called = Person {name: "Test".to_string(), is_bad: false, last_called_idx: Option::Some(1), selected: SelectionStatus::Unselected};
-        let test_person_called_recently = Person {name: "Test".to_string(), is_bad: false, last_called_idx: Option::Some(100), selected: SelectionStatus::Unselected};
-        let test_person_bad = Person {name: "Test".to_string(), is_bad: true, last_called_idx: Option::None, selected: SelectionStatus::Unselected};
-        let test_person_called_bad = Person {name: "Test".to_string(), is_bad: true, last_called_idx: Option::Some(1), selected: SelectionStatus::Unselected};
-        let test_person_called_recently_bad = Person {name: "Test".to_string(), is_bad: true, last_called_idx: Option::Some(100), selected: SelectionStatus::Unselected};
-        assert!(is_near(get_weight(test_person, 100), 1.0));
-        assert!(is_near(get_weight(test_person_called, 100), 0.5));
-        assert!(is_near(get_weight(test_person_called_recently, 100), 0.0));
-        assert!(is_near(get_weight(test_person_bad, 100), 3.0));
-        assert!(is_near(get_weight(test_person_called_bad, 100), 1.5));
-        assert!(is_near(get_weight(test_person_called_recently_bad, 100), 0.0));
+        let test_person = Person {
+            name: "Test".to_string(),
+            is_bad: false,
+            last_called_idx: Option::None,
+            selected: SelectionStatus::Unselected,
+        };
+        let test_person_called = Person {
+            name: "Test".to_string(),
+            is_bad: false,
+            last_called_idx: Option::Some(1),
+            selected: SelectionStatus::Unselected,
+        };
+        let test_person_called_recently = Person {
+            name: "Test".to_string(),
+            is_bad: false,
+            last_called_idx: Option::Some(100),
+            selected: SelectionStatus::Unselected,
+        };
+        let test_person_bad = Person {
+            name: "Test".to_string(),
+            is_bad: true,
+            last_called_idx: Option::None,
+            selected: SelectionStatus::Unselected,
+        };
+        let test_person_called_bad = Person {
+            name: "Test".to_string(),
+            is_bad: true,
+            last_called_idx: Option::Some(1),
+            selected: SelectionStatus::Unselected,
+        };
+        let test_person_called_recently_bad = Person {
+            name: "Test".to_string(),
+            is_bad: true,
+            last_called_idx: Option::Some(100),
+            selected: SelectionStatus::Unselected,
+        };
+        assert!(is_near(get_weight(&test_person, 100), 1.0));
+        assert!(is_near(get_weight(&test_person_called, 100), 0.5));
+        assert!(is_near(get_weight(&test_person_called_recently, 100), 0.0));
+        assert!(is_near(get_weight(&test_person_bad, 100), 3.0));
+        assert!(is_near(get_weight(&test_person_called_bad, 100), 1.5));
+        assert!(is_near(get_weight(&test_person_called_bad, 4), 0.0));
+        assert!(is_near(get_weight(&test_person_called_bad, 3), 0.0));
+        assert!(is_near(get_weight(&test_person_called_bad, 3), 0.0));
+        assert!(is_near(get_weight(&test_person_called_bad, 5), 0.0));
+        assert!(is_near(get_weight(&test_person_called_bad, 6), 1.5));
+        assert!(is_near(
+            get_weight(&test_person_called_recently_bad, 100),
+            0.0
+        ));
     }
 }
