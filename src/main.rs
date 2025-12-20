@@ -131,39 +131,43 @@ impl App {
         }
     }
 
+    fn rotate_wheel(&mut self) {
+        self.internal_counter += 1;
+        let mut current_idx = self.find_current_selected();
+        if self.wheel_rotations_left > 0 {
+            if self.internal_counter > self.delay_frames {
+                self.internal_counter = 0;
+                let mut rng = rand::rng();
+                if self.wheel_rotations_left < rng.random_range(0..3) {
+                    self.delay_frames += rng.random_range(0..2);
+                } else if self.wheel_rotations_left < rng.random_range(0..20)
+                    && rng.random_bool(0.5)
+                {
+                    self.delay_frames += 1;
+                }
+                self.people[current_idx].selected = SelectionStatus::Unselected;
+                current_idx += 1;
+                self.wheel_rotations_left -= 1;
+                if current_idx >= self.people.len() {
+                    // eprintln!("Resetting idx");
+                    current_idx = 0
+                }
+                self.people[current_idx].selected = SelectionStatus::FakeSelected;
+            }
+        } else if self.internal_counter > self.delay_frames {
+            self.internal_counter = 0;
+            self.people[current_idx].selected = SelectionStatus::Selected;
+            self.is_selecting = false;
+        }
+    }
+
     /// runs the application's main loop until the user quits
     pub fn run(&mut self, terminal: &mut DefaultTerminal) -> anyhow::Result<()> {
         while !self.exit {
             terminal.draw(|frame| self.draw(frame))?;
             self.handle_events()?;
             if self.is_selecting {
-                self.internal_counter += 1;
-                let mut current_idx = self.find_current_selected();
-                if self.wheel_rotations_left > 0 {
-                    if self.internal_counter > self.delay_frames {
-                        self.internal_counter = 0;
-                        let mut rng = rand::rng();
-                        if self.wheel_rotations_left < rng.random_range(0..3) {
-                            self.delay_frames += rng.random_range(0..2);
-                        } else if self.wheel_rotations_left < rng.random_range(0..20)
-                            && rng.random_bool(0.5)
-                        {
-                            self.delay_frames += 1;
-                        }
-                        self.people[current_idx].selected = SelectionStatus::Unselected;
-                        current_idx += 1;
-                        self.wheel_rotations_left -= 1;
-                        if current_idx >= self.people.len() {
-                            // eprintln!("Resetting idx");
-                            current_idx = 0
-                        }
-                        self.people[current_idx].selected = SelectionStatus::FakeSelected;
-                    }
-                } else if self.internal_counter > self.delay_frames {
-                    self.internal_counter = 0;
-                    self.people[current_idx].selected = SelectionStatus::Selected;
-                    self.is_selecting = false;
-                }
+                self.rotate_wheel();
             }
         }
         Ok(())
@@ -189,48 +193,72 @@ impl App {
 
     fn handle_key_event(&mut self, key_event: KeyEvent) -> anyhow::Result<()> {
         match key_event.code {
-            KeyCode::Char('q') => self.exit(),
-            KeyCode::Enter => self.spin_wheel().unwrap(),
-            _ => {}
+            KeyCode::Char('q') => {
+                self.exit();
+                Result::Ok(())
+            }
+            KeyCode::Char('f') => self.spin_wheel_fast(),
+            KeyCode::Enter => self.spin_wheel(),
+            _ => Result::Ok(()),
         }
-        Result::Ok(())
     }
 
     fn exit(&mut self) {
         self.exit = true;
     }
-
-    fn spin_wheel(&mut self) -> anyhow::Result<()> {
-        // Called when the wheel needs to spin
-
-        // Select a person
-        let new_list = update_people_list(&self.people_list_loc, self.people.clone())?;
-        self.people = new_list;
-        self.is_selecting = true;
+    fn get_new_idx(&self) -> usize {
         let mut rng = rand::rng();
         let random_sample = rand::seq::index::sample_weighted(
             &mut rng,
             self.people.len(),
             |idx| get_weight(&self.people[idx], self.people_called, 5),
             1,
-        )?
+        )
+        .expect("get_weight always returns a non negative number")
         .into_vec();
-        let idx = if random_sample.len() == 0 {
+        if random_sample.is_empty() {
             rand::seq::index::sample_weighted(
                 &mut rng,
                 self.people.len(),
                 |idx| get_weight(&self.people[idx], self.people_called, 0),
                 1,
-            )?
+            )
+            .expect("get_weight always returns a non negative number")
             .into_vec()[0]
         } else {
             random_sample[0]
-        };
+        }
+    }
+    fn spin_wheel_fast(&mut self) -> anyhow::Result<()> {
+        if self.is_selecting {
+            return Result::Ok(());
+        }
+        let new_list = update_people_list(&self.people_list_loc, self.people.clone())?;
+        self.people = new_list;
+        self.is_selecting = true;
+        let idx = self.get_new_idx();
+        let old_idx = self.find_current_selected();
+        self.people[old_idx].selected = SelectionStatus::Unselected;
+        self.people[idx].selected = SelectionStatus::Selected;
+        self.is_selecting = false;
+        Result::Ok(())
+    }
+    fn spin_wheel(&mut self) -> anyhow::Result<()> {
+        // Called when the wheel needs to spin
+        if self.is_selecting {
+            return Result::Ok(());
+        }
+        let new_list = update_people_list(&self.people_list_loc, self.people.clone())?;
+        self.people = new_list;
+        self.is_selecting = true;
+        let idx = self.get_new_idx();
+        // Select a person
 
         // Update wheel position
         self.people[idx].last_called_idx = Option::Some(self.people_called);
         self.people_called += 1;
         // TODO: Make configurable
+        let mut rng = rand::rng();
         let loops = rng.random_range(0..=3);
         let current = self.find_current_selected();
         let to_move = idx.checked_sub(current);
@@ -260,7 +288,7 @@ fn get_weight(person: &Person, times: usize, before_impossible: usize) -> f64 {
         weight /= 2.0;
         if person
             .last_called_idx
-            .is_some_and(|x| x + before_impossible > times.try_into().unwrap())
+            .is_some_and(|x| x + before_impossible > times)
         {
             weight = 0.0;
         }
@@ -281,6 +309,8 @@ impl Widget for &App {
         let instructions = Line::from(vec![
             " Spin ".into(),
             "<Enter>".blue().bold(),
+            " Spin (Instant) ".into(),
+            "<f>".blue().bold(),
             " Quit ".into(),
             "<Q> ".blue().bold(),
         ]);
@@ -325,8 +355,9 @@ mod tests {
 
     fn is_near(n1: f64, n2: f64) -> bool {
         let tolerance = 0.01;
-        return ((n1 + tolerance) > n2) && ((n1 - tolerance) < n2);
+        ((n1 + tolerance) > n2) && ((n1 - tolerance) < n2)
     }
+
 
     #[test]
     fn test_get_weight() {
@@ -367,8 +398,11 @@ mod tests {
             selected: SelectionStatus::Unselected,
         };
         assert!(is_near(get_weight(&test_person, 100, 5), 1.0));
-        assert!(is_near(get_weight(&test_person_called, 100,5), 0.5));
-        assert!(is_near(get_weight(&test_person_called_recently, 100, 5), 0.0));
+        assert!(is_near(get_weight(&test_person_called, 100, 5), 0.5));
+        assert!(is_near(
+            get_weight(&test_person_called_recently, 100, 5),
+            0.0
+        ));
         assert!(is_near(get_weight(&test_person_bad, 100, 5), 3.0));
         assert!(is_near(get_weight(&test_person_called_bad, 100, 5), 1.5));
         assert!(is_near(get_weight(&test_person_called_bad, 4, 5), 0.0));
@@ -380,5 +414,27 @@ mod tests {
             get_weight(&test_person_called_recently_bad, 100, 5),
             0.0
         ));
+    }
+
+    #[test]
+    fn test_equal_weight() {
+        // Setup the app with lots of people
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        let mut file_path = PathBuf::new();
+        file_path.push(manifest_dir);
+        file_path.push("test_uniform.json5");
+        let people_list = get_people_list(&file_path).unwrap();
+
+        let mut app  = App::new(people_list, file_path);
+        let mut counts: [i32; 50] = [0;50];
+        for _ in 0..10_000 {
+            app.spin_wheel_fast().unwrap();
+            counts[app.find_current_selected()] += 1;
+        }
+        for count in counts {
+            assert!(count < 250);
+            assert!(count > 150);
+
+        }
     }
 }
