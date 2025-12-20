@@ -211,13 +211,24 @@ impl App {
         self.people = new_list;
         self.is_selecting = true;
         let mut rng = rand::rng();
-        let idx = rand::seq::index::sample_weighted(
+        let random_sample = rand::seq::index::sample_weighted(
             &mut rng,
             self.people.len(),
-            |idx| get_weight(&self.people[idx], self.people_called),
+            |idx| get_weight(&self.people[idx], self.people_called, 5),
             1,
         )?
-        .into_vec()[0];
+        .into_vec();
+        let idx = if random_sample.len() == 0 {
+            rand::seq::index::sample_weighted(
+                &mut rng,
+                self.people.len(),
+                |idx| get_weight(&self.people[idx], self.people_called, 0),
+                1,
+            )?
+            .into_vec()[0]
+        } else {
+            random_sample[0]
+        };
 
         // Update wheel position
         self.people[idx].last_called_idx = Option::Some(idx);
@@ -245,13 +256,13 @@ impl App {
     }
 }
 
-fn get_weight(person: &Person, times: i32) -> f64 {
+fn get_weight(person: &Person, times: i32, before_impossible: usize) -> f64 {
     let mut weight = 1.0;
     if person.last_called_idx.is_some() {
         weight /= 2.0;
         if person
             .last_called_idx
-            .is_some_and(|x| x + 5 > times.try_into().unwrap())
+            .is_some_and(|x| x + before_impossible > times.try_into().unwrap())
         {
             weight = 0.0;
         }
