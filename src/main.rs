@@ -111,7 +111,7 @@ fn update_people_list(file_path: &Path, people: Vec<Person>) -> anyhow::Result<V
 pub struct App {
     people: Vec<Person>,
     people_list_loc: PathBuf,
-    people_called: i32,
+    people_called: usize,
     exit: bool,
     wheel_rotations_left: usize,
     // No of frames to wait before moving fake selected
@@ -231,7 +231,8 @@ impl App {
         };
 
         // Update wheel position
-        self.people[idx].last_called_idx = Option::Some(idx);
+        self.people[idx].last_called_idx = Option::Some(self.people_called);
+        self.people_called += 1;
         // TODO: Make configurable
         let loops = rng.random_range(0..=3);
         let current = self.find_current_selected();
@@ -256,7 +257,7 @@ impl App {
     }
 }
 
-fn get_weight(person: &Person, times: i32, before_impossible: usize) -> f64 {
+fn get_weight(person: &Person, times: usize, before_impossible: usize) -> f64 {
     let mut weight = 1.0;
     if person.last_called_idx.is_some() {
         weight /= 2.0;
@@ -368,18 +369,18 @@ mod tests {
             last_called_idx: Option::Some(100),
             selected: SelectionStatus::Unselected,
         };
-        assert!(is_near(get_weight(&test_person, 100), 1.0));
-        assert!(is_near(get_weight(&test_person_called, 100), 0.5));
-        assert!(is_near(get_weight(&test_person_called_recently, 100), 0.0));
-        assert!(is_near(get_weight(&test_person_bad, 100), 3.0));
-        assert!(is_near(get_weight(&test_person_called_bad, 100), 1.5));
-        assert!(is_near(get_weight(&test_person_called_bad, 4), 0.0));
-        assert!(is_near(get_weight(&test_person_called_bad, 3), 0.0));
-        assert!(is_near(get_weight(&test_person_called_bad, 3), 0.0));
-        assert!(is_near(get_weight(&test_person_called_bad, 5), 0.0));
-        assert!(is_near(get_weight(&test_person_called_bad, 6), 1.5));
+        assert!(is_near(get_weight(&test_person, 100, 5), 1.0));
+        assert!(is_near(get_weight(&test_person_called, 100,5), 0.5));
+        assert!(is_near(get_weight(&test_person_called_recently, 100, 5), 0.0));
+        assert!(is_near(get_weight(&test_person_bad, 100, 5), 3.0));
+        assert!(is_near(get_weight(&test_person_called_bad, 100, 5), 1.5));
+        assert!(is_near(get_weight(&test_person_called_bad, 4, 5), 0.0));
+        assert!(is_near(get_weight(&test_person_called_bad, 3, 5), 0.0));
+        assert!(is_near(get_weight(&test_person_called_bad, 3, 5), 0.0));
+        assert!(is_near(get_weight(&test_person_called_bad, 5, 5), 0.0));
+        assert!(is_near(get_weight(&test_person_called_bad, 6, 5), 1.5));
         assert!(is_near(
-            get_weight(&test_person_called_recently_bad, 100),
+            get_weight(&test_person_called_recently_bad, 100, 5),
             0.0
         ));
     }
