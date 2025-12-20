@@ -97,13 +97,10 @@ fn update_people_list(file_path: &Path, people: Vec<Person>) -> anyhow::Result<V
             .iter()
             .find(|list_person| person.name == list_person.name);
         if let Some(found_person) = old_found {
-            eprintln!("Found {} ", person.name);
             person.last_called_idx = found_person.last_called_idx;
             person.selected = found_person.selected.clone();
         }
     }
-    eprintln!("New Person list is {new_people_list:#?}");
-    eprintln!("Old Person list is {people:#?}");
     Result::Ok(new_people_list)
 }
 
