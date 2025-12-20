@@ -30,7 +30,6 @@ const SPINNING_COLOR: Color = RED.c500;
 #[command(version, about, long_about = None)]
 struct Args {
     /// Name of file containing everything that is valid
-    #[arg(short, long)]
     valid_names: PathBuf,
 }
 
@@ -48,7 +47,7 @@ fn main() -> anyhow::Result<()> {
     let mut terminal = ratatui::init();
     let app_result = App::new(people, args.valid_names).run(&mut terminal);
     ratatui::restore();
-    Ok(app_result?)
+    app_result
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -72,45 +71,39 @@ fn get_people_list(file_path: &Path) -> anyhow::Result<Vec<Person>> {
     f.read_to_string(&mut buf)?;
     // No buf reader, because we want to read directly from disk, so that the
     // bad list can be dynamically updated using a standard text editor
-
     let parsed: PeopleRawFormat = serde_json5::from_str(&buf)?;
     let mut people = Vec::new();
 
     for person in parsed.all_names {
         // TODO: fix to be more efficent
         let is_bad = parsed.bad_names.contains(&person);
-        if is_bad {
-            people.push(Person {
-                name: person,
-                is_bad: is_bad,
-                last_called_idx: Option::None,
-                selected: SelectionStatus::FakeSelected,
-            });
-        } else {
-            people.push(Person {
-                name: person,
-                is_bad: is_bad,
-                last_called_idx: Option::None,
-                selected: SelectionStatus::Unselected,
-            });
-        }
+        let new_person = Person {
+            name: person,
+            is_bad,
+            last_called_idx: Option::None,
+            selected: SelectionStatus::Unselected,
+        };
+        people.push(new_person);
     }
 
-    return Result::Ok(people);
+    Result::Ok(people)
 }
 
 fn update_people_list(file_path: &Path, people: Vec<Person>) -> anyhow::Result<Vec<Person>> {
     let mut new_people_list = get_people_list(file_path)?;
     for person in &mut new_people_list {
-        // person
-        let old_found = people.iter().find(|list_person| person.name == list_person.name);
-        if old_found.is_some() {
-            person.last_called_idx = old_found.unwrap().last_called_idx;
-            person.selected = old_found.unwrap().selected.clone();
-        } 
-        
+        // TODO: Make this more efficent too
+        let old_found = people
+            .iter()
+            .find(|list_person| person.name == list_person.name);
+        if let Some(found_person) = old_found {
+            eprintln!("Found {} ", person.name);
+            person.last_called_idx = found_person.last_called_idx;
+            person.selected = found_person.selected.clone();
+        }
     }
-
+    eprintln!("New Person list is {new_people_list:#?}");
+    eprintln!("Old Person list is {people:#?}");
     Result::Ok(new_people_list)
 }
 
@@ -130,8 +123,8 @@ pub struct App {
 impl App {
     pub fn new(people: Vec<Person>, people_list_loc: PathBuf) -> App {
         App {
-            people: people,
-            people_list_loc: people_list_loc,
+            people,
+            people_list_loc,
             exit: false,
             people_called: 0,
             wheel_rotations_left: 0,
@@ -155,10 +148,10 @@ impl App {
                         let mut rng = rand::rng();
                         if self.wheel_rotations_left < rng.random_range(0..3) {
                             self.delay_frames += rng.random_range(0..2);
-                        } else if self.wheel_rotations_left < rng.random_range(0..20) {
-                            if rng.random_bool(0.5) {
-                                self.delay_frames += 1;
-                            }
+                        } else if self.wheel_rotations_left < rng.random_range(0..20)
+                            && rng.random_bool(0.5)
+                        {
+                            self.delay_frames += 1;
                         }
                         self.people[current_idx].selected = SelectionStatus::Unselected;
                         current_idx += 1;
@@ -169,12 +162,10 @@ impl App {
                         }
                         self.people[current_idx].selected = SelectionStatus::FakeSelected;
                     }
-                } else {
-                    if self.internal_counter > self.delay_frames {
-                        self.internal_counter = 0;
-                        self.people[current_idx].selected = SelectionStatus::Selected;
-                        self.is_selecting = false;
-                    }
+                } else if self.internal_counter > self.delay_frames {
+                    self.internal_counter = 0;
+                    self.people[current_idx].selected = SelectionStatus::Selected;
+                    self.is_selecting = false;
                 }
             }
         }
@@ -230,10 +221,16 @@ impl App {
 
         // Update wheel position
         self.people[idx].last_called_idx = Option::Some(idx);
-
-        let loops = rng.random_range(2..=4);
-        let finish = self.find_current_selected() + self.people.len() - idx;
-        let final_size = (loops * self.people.len()) - finish;
+        // TODO: Make configurable
+        let loops = rng.random_range(0..=3);
+        let current = self.find_current_selected();
+        let to_move = idx.checked_sub(current);
+        let finish = if to_move.is_none() {
+            self.people.len() + idx - current
+        } else {
+            idx - current
+        };
+        let final_size = (loops * self.people.len()) + finish;
         self.wheel_rotations_left = final_size;
 
         self.delay_frames = 1;
@@ -263,7 +260,7 @@ fn get_weight(person: &Person, times: i32) -> f64 {
         weight *= 3.0;
     }
 
-    return weight;
+    weight
 }
 
 impl Widget for &App {
@@ -285,12 +282,7 @@ impl Widget for &App {
         if self.is_selecting {
             block = block.border_style(SPINNING_COLOR);
         }
-        let items: Vec<ListItem> = self
-            .people
-            .iter()
-            .enumerate()
-            .map(|(_i, person)| ListItem::from(person))
-            .collect();
+        let items: Vec<ListItem> = self.people.iter().map(ListItem::from).collect();
 
         let list = List::new(items)
             .block(block)
@@ -328,7 +320,7 @@ mod tests {
     }
 
     #[test]
-    fn test_get_weigh() {
+    fn test_get_weight() {
         let test_person = Person {
             name: "Test".to_string(),
             is_bad: false,
