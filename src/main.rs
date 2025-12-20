@@ -358,7 +358,6 @@ mod tests {
         ((n1 + tolerance) > n2) && ((n1 - tolerance) < n2)
     }
 
-
     #[test]
     fn test_get_weight() {
         let test_person = Person {
@@ -425,8 +424,8 @@ mod tests {
         file_path.push("test_uniform.json5");
         let people_list = get_people_list(&file_path).unwrap();
 
-        let mut app  = App::new(people_list, file_path);
-        let mut counts: [i32; 50] = [0;50];
+        let mut app = App::new(people_list, file_path);
+        let mut counts: [i32; 50] = [0; 50];
         for _ in 0..10_000 {
             app.spin_wheel_fast().unwrap();
             counts[app.find_current_selected()] += 1;
@@ -434,7 +433,6 @@ mod tests {
         for count in counts {
             assert!(count < 250);
             assert!(count > 150);
-
         }
     }
 }
